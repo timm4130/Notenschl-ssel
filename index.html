@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Punkteverteilung Sek I / Sek II</title>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+
+  <style>
+    :root{
+      --bg:#f5f8fb; --card:#fff; --ink:#182233; --muted:#6a7688;
+      --line:#d6deea; --soft:#f0f4f9; --soft2:#edf3f7;
+      --shadow:0 10px 28px rgba(15,20,35,.08); --accent:#5d7cda;
+
+      --warnBg:#fff6f2; --warnLine:#f2c2ad; --warnInk:#7a3a1f;
+
+      --gridStroke:#9aa3b3;
+
+      /* tighter horizontal cells */
+      --hTargetHeight: 74px;
+      --hPad: 6px;
+      --noteSize: 11px;
+      --noteLine: 1.08;
+      --rangeSize: 12.5px;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial;
+      background: linear-gradient(180deg, var(--bg), #fff 55%);
+      color: var(--ink);
+    }
+    .wrap{max-width:1200px;margin:20px auto 28px;padding:0 16px;display:flex;flex-direction:column;gap:14px}
+    .panel{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:14px}
+    .panel h1{font-size:15px;margin:0 0 10px 0;letter-spacing:.2px}
+
+    .settingsGrid{display:grid;grid-template-columns: repeat(12, minmax(0, 1fr));gap:10px;align-items:start}
+    .field{display:flex;flex-direction:column;gap:6px}
+    label{font-size:12px;color:var(--muted)}
+    input[type="number"], select{
+      border:1px solid var(--line);background:#fff;border-radius:12px;padding:10px 10px;
+      font-size:14px;outline:none;height:42px
+    }
+    input[type="number"]:focus, select:focus{border-color: rgba(93,124,218,.55);box-shadow: 0 0 0 4px rgba(93,124,218,.12)}
+    .helper{
+      margin-top:6px;font-size:12px;color:#7b879a;line-height:1.35;padding:10px 10px;border:1px solid var(--line);
+      background: linear-gradient(180deg, #fff, var(--soft));border-radius:12px;width:100%
+    }
+    .pill{
+      display:inline-flex;align-items:center;padding:6px 10px;border-radius:999px;background: rgba(93,124,218,.10);
+      border: 1px solid rgba(93,124,218,.28);color:#2a3446;font-size:12px;white-space:nowrap;margin-top:8px
+    }
+
+    .seg{display:flex;flex-wrap:wrap;gap:8px;padding:10px;background:var(--soft2);border:1px solid var(--line);border-radius:14px;margin-top:12px}
+    .segTitle{width:100%;font-size:12px;color:var(--muted);margin-bottom:2px}
+    .opt{display:flex;gap:8px;align-items:center;font-size:13px;padding:6px 8px;border-radius:12px;cursor:pointer;user-select:none}
+    .opt:hover{background:rgba(0,0,0,.03)}
+    .actions{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+    .meta{font-size:12px;color:var(--muted);line-height:1.35}
+    button{
+      border:0;border-radius:14px;padding:10px 14px;font-size:14px;cursor:pointer;
+      background: linear-gradient(180deg, var(--accent), #4f6fd4);color:#fff;
+      box-shadow: 0 12px 22px rgba(93,124,218,.25);height:42px
+    }
+    button:active{transform:translateY(1px)}
+
+    .previewHeader{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:10px}
+    .previewHeader .title{font-size:14px;color:var(--muted)}
+    .paper{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:12px;overflow:hidden}
+    #preview{margin:0 auto;color:#111}
+    .mono{font-variant-numeric: tabular-nums;}
+
+    table{width:100%;border-collapse:collapse;font-size:14px}
+    th, td{border:1px solid var(--gridStroke);padding:6px 7px;vertical-align:middle}
+    th{font-weight:700;background:#fff;text-align:left}
+    .center{text-align:center}
+    tr.shade td{background:#efefef}
+
+    /* horizontal 16er-grid */
+    .hgrid{
+      display:grid;
+      grid-template-columns: repeat(16, minmax(0, 1fr));
+      border:1px solid var(--gridStroke);
+      overflow:hidden;
+      background:#fff;
+      width:100%;
+    }
+    .hcell{
+      border-right:1px solid var(--gridStroke);
+      border-bottom:1px solid var(--gridStroke);
+      padding: var(--hPad);
+      min-height: var(--hTargetHeight);
+      display:flex;
+      flex-direction:column;
+      text-align:center;
+      background:transparent;
+    }
+    .hcell.shade{background:#efefef}
+    .hcell:nth-child(16n){border-right:none}
+
+    .hPts{font-size:12px;line-height:1.05;font-weight:800}
+    .hNote{
+      font-size: var(--noteSize);
+      line-height: var(--noteLine);
+      font-weight:600;
+      color:#111;
+      margin-top:2px;
+      hyphens: manual;
+      word-break: normal;
+      overflow-wrap: normal;
+    }
+    .hNote .muted{color:#7a828f;font-weight:600}
+    .hRange{
+      font-size: var(--rangeSize);
+      line-height:1.05;
+      font-weight:650;
+      margin-top:auto;
+      white-space:nowrap; /* ensure “100 – 96” stays in one line */
+    }
+    .hgrid.sek2 .hRange{font-weight:800}
+    .hgrid.sek2 .hNote .muted{color:#7a828f;font-weight:600}
+
+    /* bar (Sek I ohne Tendenzen) */
+    .bar{width:100%;border:1px solid var(--gridStroke);overflow:hidden;background:#fff}
+    .barRow{display:grid;grid-template-columns:repeat(6, minmax(0,1fr))}
+    .barCell{
+      border-right:1px solid var(--gridStroke);
+      padding: var(--hPad);
+      text-align:center;
+      background:transparent;
+      min-height: var(--hTargetHeight);
+      display:flex;
+      flex-direction:column;
+    }
+    .barCell.shade{background:#efefef}
+    .barCell:last-child{border-right:none}
+    .barNote{
+      font-size: var(--noteSize);
+      line-height: var(--noteLine);
+      font-weight:600;
+      hyphens: manual;
+    }
+    .barRange{
+      margin-top:auto;
+      font-size: var(--rangeSize);
+      line-height:1.05;
+      font-weight:650;
+      white-space:nowrap;
+    }
+
+    .msg{
+      border:1px solid var(--warnLine);
+      background:var(--warnBg);
+      color:var(--warnInk);
+      border-radius:12px;
+      padding:12px 12px;
+      font-size:13px;
+      line-height:1.35;
+    }
+
+    .borderless table, .borderless th, .borderless td{border:none !important;}
+    .borderless .hgrid{border:none !important;}
+    .borderless .hcell{border:none !important;}
+    .borderless .bar{border:none !important;}
+    .borderless .barCell{border:none !important;}
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+
+    <section class="panel">
+      <h1>Einstellungen</h1>
+
+      <div class="settingsGrid">
+        <div class="field" style="grid-column: span 3;">
+          <label for="maxPoints">Maximal erreichbare Punkte</label>
+          <input id="maxPoints" type="number" min="1" step="1" value="100" />
+        </div>
+
+        <div class="field" style="grid-column: span 3;">
+          <label for="deficitPct">Defizitschwelle (%)</label>
+          <input id="deficitPct" type="number" min="0" max="100" step="1" value="50" />
+          <div class="helper">
+            Prozentsatz der Punktzahl, bei der letztmalig die Note <strong>ausreichend (5 Punkte)</strong> vergeben werden soll.
+            <div class="pill mono" id="deficitPoints">Entspricht: — Punkte</div>
+          </div>
+        </div>
+
+        <div class="field" style="grid-column: span 2;">
+          <label for="rounding">Rundung der Grenzen</label>
+          <select id="rounding">
+            <option value="ceil" selected>aufrunden</option>
+            <option value="floor">abrunden</option>
+          </select>
+        </div>
+
+        <div class="field" style="grid-column: span 2;">
+          <label for="format">Exportformat</label>
+          <select id="format">
+            <option value="png" selected>PNG</option>
+            <option value="jpg">JPG</option>
+          </select>
+        </div>
+
+        <div class="field" style="grid-column: span 2;">
+          <label>&nbsp;</label>
+          <button id="btnExport" type="button">Exportieren</button>
+        </div>
+      </div>
+
+      <div class="seg">
+        <div class="segTitle">Layout</div>
+        <label class="opt"><input type="radio" name="layout" value="v-sek1"> Vertikal (Sek I)</label>
+        <label class="opt"><input type="radio" name="layout" value="v-sek2" checked> Vertikal (Sek II)</label>
+        <label class="opt"><input type="radio" name="layout" value="h-sek1"> Horizontal (Sek I)</label>
+        <label class="opt"><input type="radio" name="layout" value="h-sek2"> Horizontal (Sek II)</label>
+      </div>
+
+      <div class="seg" style="margin-top:10px;">
+        <div class="segTitle">Darstellung</div>
+        <label class="opt"><input id="optBorders" type="checkbox" checked> Tabelle (Rahmen)</label>
+        <label class="opt"><input id="optGrey" type="checkbox" checked> Grau (Notenbereiche abtrennen)</label>
+        <label class="opt"><input id="optNoTend" type="checkbox"> Ohne Tendenzen</label>
+      </div>
+
+      <div class="actions">
+        <div class="meta mono" id="meta"></div>
+        <div class="meta">Exportiert wird exakt die Vorschau.</div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="previewHeader">
+        <div class="title">Live-Preview</div>
+      </div>
+      <div class="paper">
+        <div id="preview"></div>
+      </div>
+    </section>
+
+  </div>
+
+<script>
+(() => {
+  const SHY = "\u00AD"; // soft hyphen
+  const NBSP = "\u00A0";
+
+  const LEVELS = [
+    { sek2:15, sek1:"sehr gut (+)", p:96 },
+    { sek2:14, sek1:"sehr gut",     p:92 },
+    { sek2:13, sek1:"sehr gut (−)", p:87 },
+
+    { sek2:12, sek1:"gut (+)",      p:82 },
+    { sek2:11, sek1:"gut",          p:78 },
+    { sek2:10, sek1:"gut (−)",      p:73 },
+
+    { sek2: 9, sek1:"befriedigend (+)", p:68 },
+    { sek2: 8, sek1:"befriedigend",     p:64 },
+    { sek2: 7, sek1:"befriedigend (−)", p:59 },
+
+    { sek2: 6, sek1:"ausreichend (+)", p:54 },
+    { sek2: 5, sek1:"ausreichend",     p:50 },
+    { sek2: 4, sek1:"ausreichend (−)", p:45 },
+
+    { sek2: 3, sek1:"mangelhaft (+)", p:38 },
+    { sek2: 2, sek1:"mangelhaft",     p:30 },
+    { sek2: 1, sek1:"mangelhaft (−)", p:23 },
+
+    { sek2: 0, sek1:"ungenügend",     p: 0 }
+  ];
+
+  const elMax = document.getElementById('maxPoints');
+  const elDefPct = document.getElementById('deficitPct');
+  const elDefPoints = document.getElementById('deficitPoints');
+  const elRound = document.getElementById('rounding');
+  const elFormat = document.getElementById('format');
+  const elBorders = document.getElementById('optBorders');
+  const elGrey = document.getElementById('optGrey');
+  const elNoTend = document.getElementById('optNoTend');
+  const elPreview = document.getElementById('preview');
+  const elMeta = document.getElementById('meta');
+  const btnExport = document.getElementById('btnExport');
+
+  const clampInt = (n, min, max) => {
+    n = Number.isFinite(n) ? n : min;
+    n = Math.round(n);
+    return Math.max(min, Math.min(max, n));
+  };
+  const readLayout = () => document.querySelector('input[name="layout"]:checked')?.value ?? 'v-sek2';
+  const rounder = () => elRound.value === 'floor' ? Math.floor : Math.ceil;
+
+  const percentToPoints = (p, M, D) => (p >= 50)
+    ? D + ((p - 50) / 50) * (M - D)
+    : (p / 50) * D;
+
+  const blockIdForSek2 = (sek2) => {
+    if (sek2 >= 13) return 0;
+    if (sek2 >= 10) return 1;
+    if (sek2 >= 7)  return 2;
+    if (sek2 >= 4)  return 3;
+    if (sek2 >= 1)  return 4;
+    return 5;
+  };
+  const shadeBySek2 = (sek2) => elGrey.checked ? (blockIdForSek2(sek2) % 2 === 1) : false;
+  const rangeText = (lb, ub) => `${ub} – ${lb}`;
+
+  function compute(){
+    const M = clampInt(parseFloat(elMax.value), 1, 1000000);
+
+    let pct = clampInt(parseFloat(elDefPct.value), 0, 100);
+    elDefPct.value = String(pct);
+
+    const r = rounder();
+    const D = clampInt(r((pct/100) * M), 0, M);
+    elDefPoints.textContent = `Entspricht: ${D} Punkte`;
+
+    const lbs = LEVELS.map(lv => r(percentToPoints(lv.p, M, D)));
+
+    lbs[0] = Math.min(lbs[0], M);
+    lbs[lbs.length-1] = 0;
+
+    for (let i=1;i<lbs.length;i++){
+      lbs[i] = Math.min(lbs[i], lbs[i-1]-1);
+      lbs[i] = Math.max(lbs[i], 0);
+    }
+    lbs[lbs.length-1] = 0;
+
+    const rows = LEVELS.map((lv,i) => {
+      const lb = lbs[i];
+      const ub = (i===0) ? M : (lbs[i-1]-1);
+      return { ...lv, lb, ub };
+    });
+
+    const lb5 = rows.find(x => x.sek2===5)?.lb ?? D;
+    const lb4 = rows.find(x => x.sek2===4)?.lb ?? 0;
+    elMeta.textContent = `Max: ${M} | Defizit ab: ${Math.max(0, lb4)} | 5 Punkte ab: ${lb5}`;
+
+    return { rows };
+  }
+
+  // syllable-aware soft-hyphen insertion (fixed words only)
+  function hyphenateGerman(text){
+    const map = new Map([
+      ["befriedigend", `be${SHY}frie${SHY}di${SHY}gend`],
+      ["ausreichend",  `aus${SHY}rei${SHY}chend`],
+      ["mangelhaft",   `man${SHY}gel${SHY}haft`],
+      ["ungenügend",   `un${SHY}ge${SHY}nü${SHY}gend`]
+    ]);
+
+    return text.split(/\b/).map(tok => {
+      const lower = tok.toLowerCase();
+      if (!map.has(lower)) return tok;
+      const repl = map.get(lower);
+      if (tok[0] === tok[0]?.toUpperCase()) return repl[0].toUpperCase() + repl.slice(1);
+      return repl;
+    }).join('');
+  }
+
+  // one line for base (e.g. "sehr gut"), one line for tendency (e.g. "(+)")
+  function noteHTML(note, forSek2){
+    const m = note.match(/^(.*?)(\s*\((\+|−|-)\))?$/);
+    let base = hyphenateGerman((m?.[1] ?? note).trim());
+    const tend = (m?.[2] ?? '').trim().replace('(-)','(−)');
+
+    // keep "sehr gut" in one line
+    base = base.replace(/\bsehr\s+gut\b/i, (s) => s.replace(/\s+/, NBSP));
+
+    // Sek II: base grey-ish; Sek I: base normal black (handled by CSS class)
+    const baseSpan = forSek2 ? `<div class="muted">${base}</div>` : `<div>${base}</div>`;
+    const tendSpan = tend ? `<div>${tend}</div>` : ``;
+
+    return baseSpan + tendSpan;
+  }
+
+  function toBands(rows){
+    const bands = [
+      { label:'Sehr gut', from:15, to:13 },
+      { label:'Gut', from:12, to:10 },
+      { label:'Befriedigend', from:9, to:7 },
+      { label:'Ausreichend', from:6, to:4 },
+      { label:'Mangelhaft', from:3, to:1 },
+      { label:'Ungenügend', from:0, to:0 }
+    ];
+    return bands.map((b, idx) => {
+      const chunk = rows.filter(r => r.sek2 <= b.from && r.sek2 >= b.to);
+      const ub = chunk.length ? Math.max(...chunk.map(x => x.ub)) : 0;
+      const lb = chunk.length ? Math.min(...chunk.map(x => x.lb)) : 0;
+      const shade = elGrey.checked ? (idx % 2 === 1) : false;
+      return { ...b, lb, ub, shade };
+    });
+  }
+
+  const renderMessage = () => `
+    <div class="msg">
+      Ohne Darstellung von Tendenzen der Noten ist eine Darstellung nach dem Notenschema der Sekundarstufe 2 nicht möglich.
+    </div>
+  `;
+
+  function renderVerticalSek2(rows){
+    const body = rows.map(r => `
+      <tr class="${shadeBySek2(r.sek2) ? 'shade' : ''}">
+        <td class="center mono"><strong>${r.sek2} P</strong></td>
+        <td>${hyphenateGerman(r.sek1.replace('(-)','(−)'))}</td>
+        <td class="center mono"><strong>${rangeText(r.lb, r.ub)}</strong></td>
+      </tr>
+    `).join('');
+
+    return `
+      <table>
+        <thead>
+          <tr>
+            <th class="center" style="width:90px;">Punkte</th>
+            <th>Note</th>
+            <th class="center" style="width:190px;">Erreichte Punktzahl</th>
+          </tr>
+        </thead>
+        <tbody>${body}</tbody>
+      </table>
+    `;
+  }
+
+  function renderVerticalSek1(rows, noTend){
+    if (noTend){
+      const bands = toBands(rows);
+      const body = bands.map(b => `
+        <tr class="${b.shade ? 'shade' : ''}">
+          <td>${hyphenateGerman(b.label)}</td>
+          <td class="center mono"><strong>${rangeText(b.lb, b.ub)}</strong></td>
+        </tr>
+      `).join('');
+      return `
+        <table>
+          <thead><tr><th>Note</th><th class="center" style="width:190px;">Erreichte Punktzahl</th></tr></thead>
+          <tbody>${body}</tbody>
+        </table>
+      `;
+    }
+
+    const body = rows.map(r => `
+      <tr class="${shadeBySek2(r.sek2) ? 'shade' : ''}">
+        <td>${hyphenateGerman(r.sek1.replace('(-)','(−)'))}</td>
+        <td class="center mono"><strong>${rangeText(r.lb, r.ub)}</strong></td>
+      </tr>
+    `).join('');
+
+    return `
+      <table>
+        <thead><tr><th>Note</th><th class="center" style="width:190px;">Erreichte Punktzahl</th></tr></thead>
+        <tbody>${body}</tbody>
+      </table>
+    `;
+  }
+
+  function renderHorizontalSek2(rows){
+    const cells = rows.map(r => `
+      <div class="hcell ${shadeBySek2(r.sek2) ? 'shade' : ''}">
+        <div class="hPts mono">${r.sek2} P</div>
+        <div class="hNote">${noteHTML(r.sek1.replace('(-)','(−)'), true)}</div>
+        <div class="hRange mono">${rangeText(r.lb, r.ub)}</div>
+      </div>
+    `).join('');
+    return `<div class="hgrid sek2">${cells}</div>`;
+  }
+
+  function renderHorizontalSek1(rows, noTend){
+    if (noTend){
+      const bands = toBands(rows);
+      const cells = bands.map(b => `
+        <div class="barCell ${b.shade ? 'shade' : ''}">
+          <div class="barNote">${hyphenateGerman(b.label)}</div>
+          <div class="barRange mono">${rangeText(b.lb, b.ub)}</div>
+        </div>
+      `).join('');
+      return `<div class="bar"><div class="barRow">${cells}</div></div>`;
+    }
+
+    const cells = rows.map(r => `
+      <div class="hcell ${shadeBySek2(r.sek2) ? 'shade' : ''}">
+        <div class="hNote">${noteHTML(r.sek1.replace('(-)','(−)'), false)}</div>
+        <div class="hRange mono">${rangeText(r.lb, r.ub)}</div>
+      </div>
+    `).join('');
+    return `<div class="hgrid sek1">${cells}</div>`;
+  }
+
+  function render(){
+    const { rows } = compute();
+    const layout = readLayout();
+    const noTend = !!elNoTend.checked;
+
+    elPreview.classList.toggle('borderless', !elBorders.checked);
+
+    const isHorizontal = (layout === 'h-sek1' || layout === 'h-sek2');
+    elPreview.style.width = isHorizontal ? '100%' : '420px';
+    elPreview.style.maxWidth = '100%';
+
+    if (noTend && (layout === 'v-sek2' || layout === 'h-sek2')){
+      elPreview.innerHTML = renderMessage();
+      return;
+    }
+
+    let html = '';
+    if (layout === 'v-sek2') html = renderVerticalSek2(rows);
+    if (layout === 'v-sek1') html = renderVerticalSek1(rows, noTend);
+    if (layout === 'h-sek2') html = renderHorizontalSek2(rows);
+    if (layout === 'h-sek1') html = renderHorizontalSek1(rows, noTend);
+
+    elPreview.innerHTML = html;
+  }
+
+  async function exportImage(){
+    render();
+    const format = elFormat.value === 'jpg' ? 'jpg' : 'png';
+
+    const canvas = await html2canvas(elPreview, { backgroundColor:'#ffffff', scale:2, useCORS:true });
+
+    const stamp = new Date();
+    const yyyy = stamp.getFullYear();
+    const mm = String(stamp.getMonth()+1).padStart(2,'0');
+    const dd = String(stamp.getDate()).padStart(2,'0');
+
+    const fname = `punkteverteilung_${readLayout()}_${elNoTend.checked ? 'ohne-tendenzen' : 'mit-tendenzen'}_${yyyy}-${mm}-${dd}.${format}`;
+    const dataUrl = (format === 'jpg') ? canvas.toDataURL('image/jpeg', 0.95) : canvas.toDataURL('image/png');
+
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = fname;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  [elMax, elDefPct, elRound, elFormat, elBorders, elGrey, elNoTend].forEach(el => {
+    el.addEventListener('input', render);
+    el.addEventListener('change', render);
+  });
+  document.querySelectorAll('input[name="layout"]').forEach(r => r.addEventListener('input', render));
+  btnExport.addEventListener('click', exportImage);
+
+  render();
+})();
+</script>
+</body>
+</html>
