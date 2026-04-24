@@ -116,7 +116,7 @@
       line-height:1.05;
       font-weight:650;
       margin-top:auto;
-      white-space:nowrap; /* ensure “100 – 96” stays in one line */
+      white-space:nowrap;
     }
     .hgrid.sek2 .hRange{font-weight:800}
     .hgrid.sek2 .hNote .muted{color:#7a828f;font-weight:600}
@@ -181,9 +181,9 @@
 
         <div class="field" style="grid-column: span 3;">
           <label for="deficitPct">Defizitschwelle (%)</label>
-          <input id="deficitPct" type="number" min="0" max="100" step="1" value="50" />
+          <input id="deficitPct" type="number" min="0" max="100" step="1" value="45" />
           <div class="helper">
-            Prozentsatz der Punktzahl, bei der letztmalig die Note <strong>ausreichend (5 Punkte)</strong> vergeben werden soll.
+            Prozentsatz der Punktzahl, bei der letztmalig die Note <strong>ausreichend (minus) / 4 Punkte</strong> vergeben werden soll.
             <div class="pill mono" id="deficitPoints">Entspricht: — Punkte</div>
           </div>
         </div>
@@ -247,6 +247,10 @@
   const SHY = "\u00AD"; // soft hyphen
   const NBSP = "\u00A0";
 
+  // Pivot percentage: at this %, the student receives exactly D points
+  // = untere Grenze der Note "ausreichend (−)" / 4 Punkte
+  const PIVOT = 45;
+
   const LEVELS = [
     { sek2:15, sek1:"sehr gut (+)", p:96 },
     { sek2:14, sek1:"sehr gut",     p:92 },
@@ -291,9 +295,12 @@
   const readLayout = () => document.querySelector('input[name="layout"]:checked')?.value ?? 'v-sek2';
   const rounder = () => elRound.value === 'floor' ? Math.floor : Math.ceil;
 
-  const percentToPoints = (p, M, D) => (p >= 50)
-    ? D + ((p - 50) / 50) * (M - D)
-    : (p / 50) * D;
+  // D is now the lower bound for "ausreichend (−)" / 4 Punkte at PIVOT % (default 45 %).
+  // Above the pivot: linear from D (at PIVOT %) to M (at 100 %).
+  // Below the pivot: linear from 0 (at 0 %) to D (at PIVOT %).
+  const percentToPoints = (p, M, D) => (p >= PIVOT)
+    ? D + ((p - PIVOT) / (100 - PIVOT)) * (M - D)
+    : (p / PIVOT) * D;
 
   const blockIdForSek2 = (sek2) => {
     if (sek2 >= 13) return 0;
@@ -335,7 +342,7 @@
 
     const lb5 = rows.find(x => x.sek2===5)?.lb ?? D;
     const lb4 = rows.find(x => x.sek2===4)?.lb ?? 0;
-    elMeta.textContent = `Max: ${M} | Defizit ab: ${Math.max(0, lb4)} | 5 Punkte ab: ${lb5}`;
+    elMeta.textContent = `Max: ${M} | 4 Punkte ab: ${Math.max(0, lb4)} | 5 Punkte ab: ${lb5}`;
 
     return { rows };
   }
@@ -367,7 +374,6 @@
     // keep "sehr gut" in one line
     base = base.replace(/\bsehr\s+gut\b/i, (s) => s.replace(/\s+/, NBSP));
 
-    // Sek II: base grey-ish; Sek I: base normal black (handled by CSS class)
     const baseSpan = forSek2 ? `<div class="muted">${base}</div>` : `<div>${base}</div>`;
     const tendSpan = tend ? `<div>${tend}</div>` : ``;
 
